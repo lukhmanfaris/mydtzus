@@ -283,8 +283,9 @@ still get their vouchers.
 ### A link for each group
 
 Add `?code=` and the group's code to the address, and the form opens with the
-Referral Code box filled in: `https://<site>/?code=SAMPLE1`. People can still edit
-it. A link can be forwarded, so the group's limit is what caps it. Send a link only
+Referral Code box filled in and locked: `https://<site>/?code=SAMPLE1`. If the code in
+the link is wrong, the box unlocks after Submit so the person can fix it. On the plain
+address, people type the code as before. A link can be forwarded, so the group's limit is what caps it. Send a link only
 after its group is loaded. Never write a real link in this repository.
 
 ### Merge two groups
