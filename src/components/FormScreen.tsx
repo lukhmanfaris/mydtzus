@@ -13,7 +13,7 @@ interface FormScreenProps {
   onSubmitted: (email: string) => void;
   /** The campaign ended, or every voucher has been claimed, while the form was open. */
   onClosed: (reason: 'ended' | 'full') => void;
-  /** Referral code from the link the person opened. Still editable. */
+  /** Referral code from the link the person opened. Blank if they must type it. */
   initialCode: string;
 }
 
@@ -50,6 +50,8 @@ export const FormScreen: React.FC<FormScreenProps> = ({
   initialCode,
 }) => {
   const [values, setValues] = useState({ ...EMPTY, referralCode: initialCode });
+  // A code from a link can't be edited, unless it turns out to be wrong: then the person must be able to fix it.
+  const [codeLocked, setCodeLocked] = useState(initialCode !== '');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -63,7 +65,9 @@ export const FormScreen: React.FC<FormScreenProps> = ({
     if (Object.keys(next).length === 0) setGeneralError(null);
   };
 
-  const focusFirstError = (errors: FieldErrors) => {
+  const showErrors = (errors: FieldErrors) => {
+    setFieldErrors(errors);
+    if (errors.referralCode) setCodeLocked(false);
     const first = FIELDS.map((f) => f.name).find((n) => errors[n]);
     if (first) document.getElementById(`field-${first}`)?.focus();
   };
@@ -77,9 +81,8 @@ export const FormScreen: React.FC<FormScreenProps> = ({
     const parsed = SubmissionSchema.safeParse(input);
     if (!parsed.success) {
       const errors = toFieldErrors(parsed.error);
-      setFieldErrors(errors);
+      showErrors(errors);
       setGeneralError('Please check the highlighted fields.');
-      focusFirstError(errors);
       return;
     }
 
@@ -112,8 +115,7 @@ export const FormScreen: React.FC<FormScreenProps> = ({
         return;
       }
       if (res.status === 400 && data.fields) {
-        setFieldErrors(data.fields);
-        focusFirstError(data.fields);
+        showErrors(data.fields);
       }
       setGeneralError(data.error || 'Something went wrong. Please try again.');
     } catch {
@@ -139,6 +141,7 @@ export const FormScreen: React.FC<FormScreenProps> = ({
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {FIELDS.map((field) => {
           const error = fieldErrors[field.name];
+          const locked = field.name === 'referralCode' && codeLocked;
           return (
             <div key={field.name}>
               <label htmlFor={`field-${field.name}`} className="block text-[13px] font-medium mb-1.5">
@@ -152,6 +155,7 @@ export const FormScreen: React.FC<FormScreenProps> = ({
                 autoComplete={field.autoComplete}
                 autoCapitalize={field.name === 'referralCode' ? 'characters' : undefined}
                 value={values[field.name]}
+                readOnly={locked}
                 onChange={(e) => {
                   setValues({ ...values, [field.name]: e.target.value });
                   clearError(field.name);
@@ -159,9 +163,11 @@ export const FormScreen: React.FC<FormScreenProps> = ({
                 placeholder={field.placeholder}
                 aria-invalid={!!error}
                 aria-describedby={error ? `error-${field.name}` : undefined}
-                className={`w-full h-[48px] px-3.5 text-[16px] bg-[#f5f5f7] border rounded-[12px] focus:outline-none focus:bg-white focus:border-[#1d1d1f] transition ${
-                  error ? 'border-[#d70015]' : 'border-[#e5e5e7]'
-                }`}
+                className={`w-full h-[48px] px-3.5 text-[16px] border rounded-[12px] focus:outline-none transition ${
+                  locked
+                    ? 'bg-[#e8e8ed] text-[#515154] font-medium cursor-default'
+                    : 'bg-[#f5f5f7] focus:bg-white focus:border-[#1d1d1f]'
+                } ${error ? 'border-[#d70015]' : 'border-[#e5e5e7]'}`}
               />
               {error && (
                 <p id={`error-${field.name}`} className="mt-1 text-[12px] text-[#d70015] font-medium">

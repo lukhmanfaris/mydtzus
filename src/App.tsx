@@ -6,6 +6,7 @@ import { Terms } from './components/Terms.js';
 import { FormScreen } from './components/FormScreen.js';
 import { ThankYou } from './components/ThankYou.js';
 import { Closed, type ClosedReason } from './components/Closed.js';
+import { normaliseReferralCode } from '../lib/validation/normalise.js';
 
 type Step = 'loading' | 'campaign' | 'terms' | 'form' | 'thanks' | 'closed';
 
@@ -20,8 +21,8 @@ const SHOW_BANNER: Record<Step, boolean> = {
   closed: true,
 };
 
-/** A group's link carries its referral code, `/?code=…`, so the form starts with it filled in. */
-const LINK_CODE = new URLSearchParams(window.location.search).get('code') ?? '';
+/** A group's link carries its referral code, `/?code=…`, so the form starts with it filled in and locked. */
+const LINK_CODE = normaliseReferralCode(new URLSearchParams(window.location.search).get('code') ?? '');
 
 interface Config {
   closed: boolean;
