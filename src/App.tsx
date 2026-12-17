@@ -20,6 +20,9 @@ const SHOW_BANNER: Record<Step, boolean> = {
   closed: true,
 };
 
+/** A group's link carries its referral code, `/?code=…`, so the form starts with it filled in. */
+const LINK_CODE = new URLSearchParams(window.location.search).get('code') ?? '';
+
 interface Config {
   closed: boolean;
   /** Every voucher code has a person waiting for it. */
@@ -93,6 +96,7 @@ export default function App() {
           {step === 'form' && (
             <FormScreen
               turnstileSiteKey={config.turnstileSiteKey}
+              initialCode={LINK_CODE}
               onSubmitted={(email) => {
                 setSubmittedEmail(email);
                 go('thanks');

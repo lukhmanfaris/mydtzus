@@ -37,7 +37,7 @@ The React app is served by Workers Assets; only `/api/*` runs the Worker.
 ### What `POST /api/submit` does, in order
 
 1. **Closing date** — after `CAMPAIGN_END_ISO` → `410`, UI shows "campaign has ended".
-2. **Rate limit** — 10 requests per minute per IP (`CF-Connecting-IP`, set by Cloudflare's edge and not spoofable) → `429`.
+2. **Rate limit** — 60 requests per minute per IP, high enough for event guests sharing one Wi-Fi (`CF-Connecting-IP`, set by Cloudflare's edge and not spoofable) → `429`.
 3. **Validation** — Zod, with phone normalised to `60XXXXXXXXX`, email lowercased, referral code uppercased → `400` with per-field messages.
 4. **Bot check** — Turnstile token verified with Cloudflare → `403`. Fails closed if Cloudflare is unreachable or the secret is missing.
 5. **Repeat guard** — the same email **and** phone within 10 minutes (double tap,
@@ -95,6 +95,9 @@ On the existing live project, `20261002000000_remove_consent_at.sql` is run in
 two steps around the deploy so submissions never fail: **STEP 1** before merging
 the change that stops sending `consent_at`, **STEP 2** once that deploy is live.
 
+`20261217000000_merged_groups.sql` can run before or after its app change: the app
+calls the database the same way, and nothing changes until a group is merged.
+
 `20261105000000_referral_groups.sql` goes **before** merging the app change that
 uses it, and at least one group must be loaded before that merge too:
 
@@ -134,7 +137,7 @@ domain (mode: *Managed*). Note the site key and secret key.
 "DATA_SOURCE": "supabase",
 "SUPABASE_URL": "https://<project>.supabase.co",
 "TURNSTILE_SITE_KEY": "<site key>",
-"CAMPAIGN_END_ISO": "2026-12-31T23:59:59+08:00"
+"CAMPAIGN_END_ISO": "2026-12-30T23:59:59+08:00"
 ```
 
 Secrets go in with Wrangler — never in a file:
@@ -217,6 +220,7 @@ Groups can be loaded at any time, one by one.
    | `referral_code` | The one short group code in its email 02. **Not the voucher codes.**   |
    | `voucher_limit` | The group's number                                                     |
    | `active`        | true                                                                   |
+   | `merged_into`   | Leave empty (see [Merge two groups](#merge-two-groups))                |
 
    Type `referral_code` exactly as in the email, in capitals with no spaces. Then
    check it matches:
@@ -238,11 +242,11 @@ Groups can be loaded at any time, one by one.
 
    ```
    seq,code,expires_at,group_name
-   501,ZUSABC123,2026-12-25,Sales
-   502,ZUSDEF456,2026-12-25,Sales
+   501,ZUSABC123,2026-12-30,Sales
+   502,ZUSDEF456,2026-12-30,Sales
    ```
 
-   `expires_at` is `2026-12-25` on every row, even if ZUS's list says 31 Dec.
+   `expires_at` is `2026-12-30` on every row, even if ZUS's list says 31 Dec.
 4. Supabase → Table Editor → `vouchers` → Insert → **Import data from CSV**.
    **Never commit the codes to GitHub.**
 5. Check it. `codes_loaded` must have gone up by the number of rows in the file:
@@ -275,6 +279,30 @@ update referral_groups set active = false where group_name = 'Sales';
 
 The form then treats it as a wrong code. People already in keep their place and
 still get their vouchers.
+
+### A link for each group
+
+Add `?code=` and the group's code to the address, and the form opens with the
+Referral Code box filled in: `https://<site>/?code=SAMPLE1`. People can still edit
+it. A link can be forwarded, so the group's limit is what caps it. Send a link only
+after its group is loaded. Never write a real link in this repository.
+
+### Merge two groups
+
+When two groups become one, pick the code to keep and point the other group at it:
+
+```sql
+update referral_groups set merged_into = '<group that stays>' where group_name = '<retired group>';
+```
+
+- The retired code keeps working. New entries are saved under the group that stays,
+  and count towards its limit.
+- Leave the retired group's `active` on, or its code shows the wrong-code error.
+- This does not move vouchers. Move the retired group's unused codes by changing
+  their `group_name` in `vouchers`, and leave enough behind for its people who are
+  still waiting. Then move both limits by the same number.
+- People who entered before the merge stay under the retired group and get their
+  vouchers from it.
 
 ---
 

@@ -13,6 +13,8 @@ interface FormScreenProps {
   onSubmitted: (email: string) => void;
   /** The campaign ended, or every voucher has been claimed, while the form was open. */
   onClosed: (reason: 'ended' | 'full') => void;
+  /** Referral code from the link the person opened. Still editable. */
+  initialCode: string;
 }
 
 type TextField = 'referralCode' | 'fullName' | 'phone' | 'email' | 'companyName';
@@ -25,7 +27,7 @@ const FIELDS: Array<{
   autoComplete: string;
   inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
 }> = [
-  { name: 'referralCode', label: 'Referral Code', type: 'text', placeholder: 'As stated in your email', autoComplete: 'off' },
+  { name: 'referralCode', label: 'Referral Code', type: 'text', placeholder: 'From your email or message', autoComplete: 'off' },
   { name: 'fullName', label: 'Full Name', type: 'text', placeholder: 'Ahmad Farhan', autoComplete: 'name' },
   { name: 'phone', label: 'Phone No.', type: 'tel', placeholder: '012-345 6789', autoComplete: 'tel', inputMode: 'tel' },
   { name: 'email', label: 'Email', type: 'email', placeholder: 'name@company.com', autoComplete: 'email', inputMode: 'email' },
@@ -41,8 +43,13 @@ const EMPTY: Record<TextField, string> = {
 };
 
 /** Page 2 — the campaign form. */
-export const FormScreen: React.FC<FormScreenProps> = ({ turnstileSiteKey, onSubmitted, onClosed }) => {
-  const [values, setValues] = useState(EMPTY);
+export const FormScreen: React.FC<FormScreenProps> = ({
+  turnstileSiteKey,
+  onSubmitted,
+  onClosed,
+  initialCode,
+}) => {
+  const [values, setValues] = useState({ ...EMPTY, referralCode: initialCode });
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);

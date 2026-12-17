@@ -26,7 +26,7 @@ const app = new Hono<{ Bindings: Env }>();
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
 
 const INVALID_REFERRAL_CODE =
-  "That referral code isn't valid. Please check your invitation email and enter it exactly as shown.";
+  "That referral code isn't valid. Please check your invitation email or message and enter it exactly as shown.";
 
 app.use('/api/*', secureHeaders());
 
