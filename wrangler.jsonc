@@ -15,11 +15,12 @@
 
   // Per-IP limit on POST /api/submit. Counters are per Cloudflare location, not
   // global — treat it as abuse dampening, not exact accounting. Period must be 10 or 60.
+  // 60 because guests at an event share one Wi-Fi address; Turnstile is the bot defence.
   "ratelimits": [
     {
       "name": "SUBMIT_LIMITER",
       "namespace_id": "1001",
-      "simple": { "limit": 10, "period": 60 }
+      "simple": { "limit": 60, "period": 60 }
     }
   ],
 
@@ -36,6 +37,6 @@
     "SUPABASE_URL": "https://pkvbdhzhroncqnaznqgo.supabase.co",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAFLQFwx61r47xd8E",
     // e.g. "2026-12-31T23:59:59+08:00". Blank = no closing date.
-    "CAMPAIGN_END_ISO": "2026-12-20T23:59:59+08:00"
+    "CAMPAIGN_END_ISO": "2026-12-30T23:59:59+08:00"
   }
 }
