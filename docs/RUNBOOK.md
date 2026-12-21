@@ -30,7 +30,7 @@ API call, so it stays up after the form closes or the vouchers run out.
 | `lib/validation/` | Zod schema + phone/email normalisation, shared by browser and Worker |
 | `lib/data/` | Adapter boundary — `mock` (local) or `supabase` (production) |
 | `lib/security/turnstile.ts` | Cloudflare Turnstile server-side check |
-| `supabase/migrations/` | `submissions` table, `submissions_export` view, `vouchers` + first-come-first-served assignment, `referral_groups` + `enter_campaign` |
+| `supabase/migrations/` | `submissions` table, `submissions_export` view, `vouchers` + first-come-first-served assignment, `referral_groups` + `enter_campaign`, a code for every entry |
 
 The React app is served by Workers Assets; only `/api/*` runs the Worker.
 
@@ -50,8 +50,8 @@ The React app is served by Workers Assets; only `/api/*` runs the Worker.
    - otherwise stored in `submissions` with a server-stamped `terms_accepted_at`
      → `201`.
 
-Repeats outside the 10-minute window are allowed in by design; the export view
-flags them.
+Repeats outside the 10-minute window are allowed in by design, and each one gets
+its own code. The export view flags them.
 
 ### Daily keep-alive
 
@@ -97,6 +97,9 @@ the change that stops sending `consent_at`, **STEP 2** once that deploy is live.
 
 `20261217000000_merged_groups.sql` can run before or after its app change: the app
 calls the database the same way, and nothing changes until a group is merged.
+
+`20261221000000_every_entry_gets_a_code.sql` can also run before or after its merge,
+for the same reason. Once it has run, every entry takes a place and gets a code.
 
 `20261105000000_referral_groups.sql` goes **before** merging the app change that
 uses it, and at least one group must be loaded before that merge too:
@@ -200,13 +203,16 @@ put a real code or limit in this repository: it is public.**
   and the other groups carry on.
 - **Every active group full:** the opening page shows "All vouchers have been
   claimed" to everyone. It reopens when a group gets more places.
-- **Already in:** someone with the same email and phone who submits again still
-  sees the thank-you page, and no second row is stored.
+- **Already in:** someone with the same email and phone who submits again within
+  10 minutes, or once their group is full, still sees the thank-you page, and no
+  second row is stored.
 - **Hard stop:** the code check, the limit check and the save are one step in
   the database (`enter_campaign`), so two people can't both take the last place.
-- **One voucher per person across all groups.** A repeat entry with the same
-  email **or** the same phone is not a new person, and their earliest entry
-  decides their group.
+- **Every entry gets a code, repeats included** (decided 21 Dec 2026). Each entry
+  takes a place in its own group. One email gets at most one code per batch,
+  because Zoho keeps one Voucher Code per contact, so its other entries get theirs
+  in later batches. The T&C and emails still say one voucher per person, by
+  decision.
 
 ### Add a group, or more codes for a group
 
@@ -312,6 +318,7 @@ update referral_groups set merged_into = '<group that stays>' where group_name =
 First come, first served within each group: the group's earliest entry gets the
 group's first free row, the next gets the next row, and so on. Rows are used
 strictly in order and never skipped. Entries marked `REJECTED` never get a code.
+An email that already holds a code not yet marked SENT waits for the next batch.
 
 ### One-time setup
 
@@ -325,22 +332,21 @@ Zoho Marketing Automation (menu names may differ slightly):
 ### Each batch (before each Zoho send)
 
 ```sql
--- 1. Exclude anything that should not get a code (spam, mistakes). Do this
---    before step 2: rejecting later does not take a code back.
-update submissions set status = 'REJECTED' where email in ('...');
-
--- 2. Hand out the next codes, group by group. Returns how many were assigned.
+-- 1. Hand out the next codes, group by group. Returns how many were assigned.
 select assign_pending_vouchers();
 
--- 3. The send list:
+-- 2. The send list:
 select * from voucher_send_list;
+
+-- 3. No email twice. The two numbers must match. If not, stop: don't send.
+select count(*) as rows, count(distinct email) as emails from voucher_send_list;
 ```
 
 Run one batch a day: that keeps the "voucher within 48 hours" promise. One batch
 covers every group, because email 03 is the same for all of them. Then send it
 through Zoho Marketing Automation:
 
-1. Download the step 3 result as CSV.
+1. Download the step 2 result as CSV.
 2. Zoho → **Contacts → Import** → upload the CSV and map the columns:
 
    | CSV column        | Zoho field     |
@@ -379,7 +385,7 @@ Do **not** run `assign_pending_vouchers()` between exporting the list and
 marking it sent. Otherwise people assigned in between are marked SENT without
 having been emailed.
 
-`assign_pending_vouchers()` is safe to re-run: it only touches people without
+`assign_pending_vouchers()` is safe to re-run: it only touches entries without
 a code, and stops quietly when a group's codes run out. `submissions_export`
 still shows every entry with `email_count` / `phone_count` for review by hand.
 
@@ -397,8 +403,8 @@ still shows every entry with `email_count` / `phone_count` for review by hand.
 select * from group_capacity;   -- limit, codes loaded, claimed, places
 ```
 
-- **Spam counts until it is marked `REJECTED`.** Rejecting entries frees their
-  places and reopens the group. If the entry already had a code, that code is
+- **Every entry counts, repeats included.** Marking one `REJECTED` (for mistakes
+  only) frees its place and reopens the group. If the entry already had a code, that code is
   used up: the place goes, and `codes_loaded` drops by one.
 - **Loading more codes** or raising the limit reopens the group too.
 - If the opening page's check fails (database glitch), the form stays open

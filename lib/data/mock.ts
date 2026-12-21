@@ -10,22 +10,10 @@ const rows: Array<SubmissionRecord & { id: string; submitted_at: string }> = [];
 /** The one referral code the mock accepts. A stand-in: real codes live in Supabase. */
 const MOCK_REFERRAL_CODE = 'LOCALTEST';
 
-// Same rule as the voucher_people view: one person per email and per phone.
-function countPeople(): number {
-  const seenEmail = new Set<string>();
-  const seenPhone = new Set<string>();
-  let people = 0;
-  for (const r of rows) {
-    if (!seenEmail.has(r.email) && !seenPhone.has(r.phone)) people++;
-    seenEmail.add(r.email);
-    seenPhone.add(r.phone);
-  }
-  return people;
-}
-
-/** `totalCodes` of 0 means no limit, so the form stays open. */
+/** `totalCodes` of 0 means no limit, so the form stays open. Same rule as
+ *  group_capacity: every entry takes a place, repeats included. */
 export const createMockAdapter = (totalCodes: number): DataAdapter => {
-  const isFull = () => totalCodes > 0 && countPeople() >= totalCodes;
+  const isFull = () => totalCodes > 0 && rows.length >= totalCodes;
 
   return {
     async enterCampaign(record) {
